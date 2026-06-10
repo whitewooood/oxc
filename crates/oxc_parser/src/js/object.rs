@@ -212,7 +212,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
     ) -> Box<'a, ObjectProperty<'a>> {
         let (key, computed) = self.parse_property_name();
-        let function = self.parse_method(false, false, FunctionKind::ObjectMethod);
+        let function = self.parse_method_with_return_type_predicate(
+            false,
+            false,
+            FunctionKind::ObjectMethod,
+            false,
+        );
         match kind {
             PropertyKind::Get => self.check_getter(&function),
             PropertyKind::Set => self.check_setter(&function),

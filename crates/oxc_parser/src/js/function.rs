@@ -244,6 +244,22 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         param_kind: FormalParameterKind,
         modifiers: &Modifiers,
     ) -> Box<'a, Function<'a>> {
+        self.parse_function_with_return_type_predicate(
+            span, id, r#async, generator, func_kind, param_kind, modifiers, true,
+        )
+    }
+
+    pub(crate) fn parse_function_with_return_type_predicate(
+        &mut self,
+        span: u32,
+        id: Option<BindingIdentifier<'a>>,
+        r#async: bool,
+        generator: bool,
+        func_kind: FunctionKind,
+        param_kind: FormalParameterKind,
+        modifiers: &Modifiers,
+        allow_type_predicate: bool,
+    ) -> Box<'a, Function<'a>> {
         let ctx = self.ctx;
         // `new.target` is allowed in a function's parameters and body (but not arrow
         // functions, which are parsed via `parse_function_body` directly).
@@ -251,7 +267,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.ctx.and_in(true).and_await(r#async).and_yield(generator).and_new_target(true);
         let type_parameters = self.parse_ts_type_parameters();
         let (this_param, params) = self.parse_formal_parameters(func_kind, param_kind);
-        let return_type = if self.is_ts { self.parse_ts_return_type_annotation() } else { None };
+        let return_type = if self.is_ts {
+            self.parse_ts_return_type_annotation_with_predicate(allow_type_predicate)
+        } else {
+            None
+        };
         let body = if self.at(Kind::LCurly) || func_kind == FunctionKind::Expression {
             Some(self.parse_function_body())
         } else {
@@ -442,8 +462,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         generator: bool,
         func_kind: FunctionKind,
     ) -> Box<'a, Function<'a>> {
+        self.parse_method_with_return_type_predicate(r#async, generator, func_kind, true)
+    }
+
+    pub(crate) fn parse_method_with_return_type_predicate(
+        &mut self,
+        r#async: bool,
+        generator: bool,
+        func_kind: FunctionKind,
+        allow_type_predicate: bool,
+    ) -> Box<'a, Function<'a>> {
         let span = self.start_span();
-        self.parse_function(
+        self.parse_function_with_return_type_predicate(
             span,
             None,
             r#async,
@@ -451,6 +481,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             func_kind,
             FormalParameterKind::UniqueFormalParameters,
             &Modifiers::empty(),
+            allow_type_predicate,
         )
     }
 

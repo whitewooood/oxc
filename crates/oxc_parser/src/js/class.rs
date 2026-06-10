@@ -454,10 +454,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         decorators: Vec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
         let (name, computed) = self.parse_class_element_name(modifiers);
-        let value = self.parse_method(
+        let value = self.parse_method_with_return_type_predicate(
             modifiers.contains(ModifierKind::Async),
             false,
             FunctionKind::ClassMethod,
+            false,
         );
         let method_definition = self.ast.alloc_method_definition(
             self.end_span(span),
@@ -494,10 +495,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.error(diagnostics::declare_constructor(modifier.span()));
         }
 
-        let value = self.parse_method(
+        let value = self.parse_method_with_return_type_predicate(
             modifiers.contains(ModifierKind::Async),
             false,
             FunctionKind::Constructor,
+            false,
         );
         let method_definition = self.ast.alloc_method_definition(
             self.end_span(span),
@@ -762,9 +764,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else if self.is_ts {
             let param = function.params.items.first().unwrap();
             if let Some(return_type) = &function.return_type {
-                self.error(diagnostics::a_set_accessor_cannot_have_a_return_type_annotation(
-                    return_type.span(),
-                ));
+                if !matches!(return_type.type_annotation, TSType::TSTypePredicate(_)) {
+                    self.error(diagnostics::a_set_accessor_cannot_have_a_return_type_annotation(
+                        return_type.span(),
+                    ));
+                }
             } else if param.optional {
                 self.error(diagnostics::setter_with_optional_parameter(param.span));
             } else if param.initializer.is_some() {
@@ -843,6 +847,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         if method.value.body.is_some()
             && let Some(return_type) = &method.value.return_type
+            && !matches!(return_type.type_annotation, TSType::TSTypePredicate(_))
         {
             self.error(diagnostics::constructor_return_type(return_type.span));
         }

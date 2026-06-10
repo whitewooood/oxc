@@ -56,6 +56,9 @@ bitflags! {
         /// or a class field initializer. Arrow functions inherit this from their
         /// surrounding context, and class bodies are transparent to it.
         const NewTarget = 1 << 8;
+
+        /// Type predicates are allowed in function and method return type positions.
+        const AllowTypePredicate = 1 << 9;
     }
 }
 
@@ -109,6 +112,11 @@ impl Context {
     #[inline]
     pub(crate) fn has_new_target(self) -> bool {
         self.contains(Self::NewTarget)
+    }
+
+    #[inline]
+    pub(crate) fn has_allow_type_predicate(self) -> bool {
+        self.contains(Self::AllowTypePredicate)
     }
 
     #[inline]
