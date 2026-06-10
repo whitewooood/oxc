@@ -978,15 +978,6 @@ pub fn modifier_only_on_property_declaration_or_index_signature(
 }
 
 #[cold]
-pub fn type_predicate_only_in_return_type(span: Span) -> OxcDiagnostic {
-    ts_error(
-        "1228",
-        "A type predicate is only allowed in return type position for functions and methods.",
-    )
-    .with_label(span)
-}
-
-#[cold]
 pub fn accessibility_modifier_already_seen(modifier: &Modifier) -> OxcDiagnostic {
     ts_error("1028", "Accessibility modifier already seen.")
         .with_label(modifier.span())

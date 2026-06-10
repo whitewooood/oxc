@@ -11,24 +11,11 @@ use crate::{
 
 use super::{super::js::FunctionKind, statement::CallOrConstructorSignature};
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-enum TypePredicateMode {
-    Allowed,
-    Disallowed,
-}
-
-impl TypePredicateMode {
-    fn disallows_predicate(self) -> bool {
-        matches!(self, Self::Disallowed)
-    }
-}
-
 impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_type(&mut self) -> TSType<'a> {
         if self.is_start_of_function_type_or_constructor_type() {
             return self.parse_function_or_constructor_type();
         }
-
         let span = self.start_span();
         let ty = self.parse_union_type_or_higher();
         if !self.ctx.has_disallow_conditional_types()
@@ -65,12 +52,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         });
         let return_type = {
             let return_type_span = self.start_span();
-            let type_predicate_mode = if is_constructor_type {
-                TypePredicateMode::Disallowed
-            } else {
-                TypePredicateMode::Allowed
-            };
-            let return_type = self.parse_return_type(type_predicate_mode);
+            let return_type = self.parse_return_type();
             self.ast.ts_type_annotation(self.end_span(return_type_span), return_type)
         };
 
@@ -497,10 +479,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 if next.kind().is_identifier_name() && !next.is_on_new_line() {
                     let asserts_start_span = self.start_span();
                     self.bump_any(); // bump `asserts`
-                    self.parse_asserts_type_predicate(
-                        asserts_start_span,
-                        TypePredicateMode::Disallowed,
-                    )
+                    self.parse_asserts_type_predicate(asserts_start_span)
                 } else {
                     self.parse_type_reference()
                 }
@@ -728,10 +707,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.bump_any(); // bump `is`
         let ty = self.parse_ts_type();
         let type_annotation = Some(self.ast.ts_type_annotation(ty.span(), ty));
-        let span = self.end_span(span);
-        self.report_type_predicate_if_disallowed(TypePredicateMode::Disallowed, span);
         self.ast.ts_type_type_predicate(
-            span,
+            self.end_span(span),
             TSTypePredicateName::This(this_ty),
             false,
             type_annotation,
@@ -798,11 +775,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.ast.ts_type_template_literal_type(self.end_span(span), quasis, types)
     }
 
-    fn parse_asserts_type_predicate(
-        &mut self,
-        asserts_start_span: u32,
-        type_predicate_mode: TypePredicateMode,
-    ) -> TSType<'a> {
+    fn parse_asserts_type_predicate(&mut self, asserts_start_span: u32) -> TSType<'a> {
         let parameter_name = if self.at(Kind::This) {
             TSTypePredicateName::This(self.parse_this_type_node())
         } else {
@@ -815,10 +788,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let ty = self.parse_ts_type();
             type_annotation = Some(self.ast.ts_type_annotation(self.end_span(type_span), ty));
         }
-        let span = self.end_span(asserts_start_span);
-        self.report_type_predicate_if_disallowed(type_predicate_mode, span);
         self.ast.ts_type_type_predicate(
-            span,
+            self.end_span(asserts_start_span),
             parameter_name,
             /* asserts */ true,
             type_annotation,
@@ -1326,57 +1297,32 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_return_type_annotation(
         &mut self,
     ) -> Option<Box<'a, TSTypeAnnotation<'a>>> {
-        self.parse_ts_return_type_annotation_impl(TypePredicateMode::Allowed)
-    }
-
-    pub(crate) fn parse_ts_return_type_annotation_without_type_predicate(
-        &mut self,
-    ) -> Option<Box<'a, TSTypeAnnotation<'a>>> {
-        self.parse_ts_return_type_annotation_impl(TypePredicateMode::Disallowed)
-    }
-
-    fn parse_ts_return_type_annotation_impl(
-        &mut self,
-        type_predicate_mode: TypePredicateMode,
-    ) -> Option<Box<'a, TSTypeAnnotation<'a>>> {
         if !self.at(Kind::Colon) {
             return None;
         }
         let span = self.start_span();
-        let return_type = self.parse_return_type(type_predicate_mode);
+        let return_type = self.parse_return_type();
         Some(self.ast.alloc_ts_type_annotation(self.end_span(span), return_type))
     }
 
-    fn parse_return_type(&mut self, type_predicate_mode: TypePredicateMode) -> TSType<'a> {
+    fn parse_return_type(&mut self) -> TSType<'a> {
         self.bump_any();
-        self.context_remove(Context::DisallowConditionalTypes, |p| {
-            p.parse_type_or_type_predicate(type_predicate_mode)
-        })
+        self.context_remove(Context::DisallowConditionalTypes, Self::parse_type_or_type_predicate)
     }
 
-    fn parse_type_or_type_predicate(
-        &mut self,
-        type_predicate_mode: TypePredicateMode,
-    ) -> TSType<'a> {
+    fn parse_type_or_type_predicate(&mut self) -> TSType<'a> {
         let span = self.start_span();
-
-        if self.at(Kind::Asserts) {
-            // Peek the token after `asserts` to check if this is an asserts type predicate.
-            let next = self.lexer.peek_token();
-            if next.kind().is_identifier_name() && !next.is_on_new_line() {
-                self.bump_any(); // bump `asserts`
-                return self.parse_asserts_type_predicate(span, type_predicate_mode);
-            }
-        }
-
         let type_predicate_variable = self.parse_type_predicate_prefix();
 
         let ty = self.parse_ts_type();
         if let Some(parameter_name) = type_predicate_variable {
             let type_annotation = Some(self.ast.ts_type_annotation(ty.span(), ty));
-            let span = self.end_span(span);
-            self.report_type_predicate_if_disallowed(type_predicate_mode, span);
-            return self.ast.ts_type_type_predicate(span, parameter_name, false, type_annotation);
+            return self.ast.ts_type_type_predicate(
+                self.end_span(span),
+                parameter_name,
+                false,
+                type_annotation,
+            );
         }
         ty
     }
@@ -1402,16 +1348,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Some(parameter_name)
     }
 
-    fn report_type_predicate_if_disallowed(
-        &mut self,
-        type_predicate_mode: TypePredicateMode,
-        span: oxc_span::Span,
-    ) {
-        if type_predicate_mode.disallows_predicate() {
-            self.error(diagnostics::type_predicate_only_in_return_type(span));
-        }
-    }
-
     pub(super) fn parse_signature_member(
         &mut self,
         kind: CallOrConstructorSignature,
@@ -1429,11 +1365,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // interface Foo { new(this: number): Foo }
             self.error(diagnostics::ts_constructor_this_parameter(this_param.span));
         }
-        let return_type = if kind == CallOrConstructorSignature::Call {
-            self.parse_ts_return_type_annotation()
-        } else {
-            self.parse_ts_return_type_annotation_without_type_predicate()
-        };
+        let return_type = self.parse_ts_return_type_annotation();
         self.parse_type_member_semicolon();
         match kind {
             CallOrConstructorSignature::Call => self.ast.ts_signature_call_signature_declaration(
@@ -1462,7 +1394,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let (key, computed) = self.parse_property_name();
         let (this_param, params) =
             self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
-        let return_type = self.parse_ts_return_type_annotation_without_type_predicate();
+        let return_type = self.parse_ts_return_type_annotation();
         self.parse_type_member_semicolon();
 
         if let Some(this_param) = &this_param {

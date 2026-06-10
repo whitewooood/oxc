@@ -9,12 +9,6 @@ use crate::{
     modifiers::{ModifierKind, ModifierKinds, Modifiers},
 };
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-enum ReturnTypePredicateMode {
-    Allowed,
-    Disallowed,
-}
-
 impl FunctionKind {
     pub(crate) fn is_id_required(self) -> bool {
         matches!(self, Self::Declaration)
@@ -250,29 +244,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         param_kind: FormalParameterKind,
         modifiers: &Modifiers,
     ) -> Box<'a, Function<'a>> {
-        self.parse_function_with_return_type_mode(
-            span,
-            id,
-            r#async,
-            generator,
-            func_kind,
-            param_kind,
-            modifiers,
-            ReturnTypePredicateMode::Allowed,
-        )
-    }
-
-    fn parse_function_with_return_type_mode(
-        &mut self,
-        span: u32,
-        id: Option<BindingIdentifier<'a>>,
-        r#async: bool,
-        generator: bool,
-        func_kind: FunctionKind,
-        param_kind: FormalParameterKind,
-        modifiers: &Modifiers,
-        type_predicate_mode: ReturnTypePredicateMode,
-    ) -> Box<'a, Function<'a>> {
         let ctx = self.ctx;
         // `new.target` is allowed in a function's parameters and body (but not arrow
         // functions, which are parsed via `parse_function_body` directly).
@@ -280,16 +251,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.ctx.and_in(true).and_await(r#async).and_yield(generator).and_new_target(true);
         let type_parameters = self.parse_ts_type_parameters();
         let (this_param, params) = self.parse_formal_parameters(func_kind, param_kind);
-        let return_type = if self.is_ts {
-            match type_predicate_mode {
-                ReturnTypePredicateMode::Allowed => self.parse_ts_return_type_annotation(),
-                ReturnTypePredicateMode::Disallowed => {
-                    self.parse_ts_return_type_annotation_without_type_predicate()
-                }
-            }
-        } else {
-            None
-        };
+        let return_type = if self.is_ts { self.parse_ts_return_type_annotation() } else { None };
         let body = if self.at(Kind::LCurly) || func_kind == FunctionKind::Expression {
             Some(self.parse_function_body())
         } else {
@@ -480,37 +442,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         generator: bool,
         func_kind: FunctionKind,
     ) -> Box<'a, Function<'a>> {
-        self.parse_method_with_return_type_mode(
-            r#async,
-            generator,
-            func_kind,
-            ReturnTypePredicateMode::Allowed,
-        )
-    }
-
-    pub(crate) fn parse_method_without_return_type_predicate(
-        &mut self,
-        r#async: bool,
-        generator: bool,
-        func_kind: FunctionKind,
-    ) -> Box<'a, Function<'a>> {
-        self.parse_method_with_return_type_mode(
-            r#async,
-            generator,
-            func_kind,
-            ReturnTypePredicateMode::Disallowed,
-        )
-    }
-
-    fn parse_method_with_return_type_mode(
-        &mut self,
-        r#async: bool,
-        generator: bool,
-        func_kind: FunctionKind,
-        type_predicate_mode: ReturnTypePredicateMode,
-    ) -> Box<'a, Function<'a>> {
         let span = self.start_span();
-        self.parse_function_with_return_type_mode(
+        self.parse_function(
             span,
             None,
             r#async,
@@ -518,7 +451,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             func_kind,
             FormalParameterKind::UniqueFormalParameters,
             &Modifiers::empty(),
-            type_predicate_mode,
         )
     }
 

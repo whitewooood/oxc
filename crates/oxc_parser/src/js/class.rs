@@ -454,7 +454,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         decorators: Vec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
         let (name, computed) = self.parse_class_element_name(modifiers);
-        let value = self.parse_method_without_return_type_predicate(
+        let value = self.parse_method(
             modifiers.contains(ModifierKind::Async),
             false,
             FunctionKind::ClassMethod,
@@ -494,7 +494,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.error(diagnostics::declare_constructor(modifier.span()));
         }
 
-        let value = self.parse_method_without_return_type_predicate(
+        let value = self.parse_method(
             modifiers.contains(ModifierKind::Async),
             false,
             FunctionKind::Constructor,
