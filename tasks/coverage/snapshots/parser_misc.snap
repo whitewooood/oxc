@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 68/68 (100.00%)
 Positive Passed: 68/68 (100.00%)
-Negative Passed: 146/146 (100.00%)
+Negative Passed: 147/147 (100.00%)
 
   × Cannot assign to 'arguments' in strict mode
    ╭─[misc/fail/arguments-eval.ts:1:10]
@@ -3912,3 +3912,43 @@ Negative Passed: 146/146 (100.00%)
    ·                                 ▲
    ╰────
   help: Try inserting a semicolon here
+
+  × TS(1228): A type predicate is only allowed in return type position for functions and methods.
+   ╭─[misc/fail/ts1228-nested-type-predicate.ts:2:16]
+ 1 │ // TS1228: A type predicate is only allowed in return type position for functions and methods.
+ 2 │ function f(): (this is string) {
+   ·                ──────────────
+ 3 │   return true as any;
+   ╰────
+
+  × TS(1228): A type predicate is only allowed in return type position for functions and methods.
+   ╭─[misc/fail/ts1228-nested-type-predicate.ts:5:21]
+ 4 │ }
+ 5 │ function g(): Array<this is string> {
+   ·                     ──────────────
+ 6 │   return [] as any;
+   ╰────
+
+  × TS(1228): A type predicate is only allowed in return type position for functions and methods.
+   ╭─[misc/fail/ts1228-nested-type-predicate.ts:8:17]
+ 7 │ }
+ 8 │ type T = () => (this is string);
+   ·                 ──────────────
+ 9 │ type U = () => Array<this is string>;
+   ╰────
+
+  × TS(1228): A type predicate is only allowed in return type position for functions and methods.
+    ╭─[misc/fail/ts1228-nested-type-predicate.ts:9:22]
+  8 │ type T = () => (this is string);
+  9 │ type U = () => Array<this is string>;
+    ·                      ──────────────
+ 10 │ interface I {
+    ╰────
+
+  × TS(1228): A type predicate is only allowed in return type position for functions and methods.
+    ╭─[misc/fail/ts1228-nested-type-predicate.ts:11:12]
+ 10 │ interface I {
+ 11 │   get p(): this is string;
+    ·            ──────────────
+ 12 │ }
+    ╰────
